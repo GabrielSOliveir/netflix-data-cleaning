@@ -54,3 +54,13 @@
     dimensions, 96 for the popular top 10 and 375 for the genre rule. Over five seeds 64 and 16 are level
     (mean 343.6 and 342.4 hits). Seed 0 is the model because it was fixed in decision 12; here it is also the
     best of the five seeds.
+
+## Stage 4 · 12 December 2026
+
+18. **Separate evaluation questions.** Decision 5 still governs the per-member benchmark. The review sheet requires a common history from 17 August to 9 November inclusive. Retrain with that cutoff, keep the earlier dataset unchanged and evaluate the first eligible new title from 10–16 November. Hyperparameters carry over from the earlier exercise. This is a retrospective comparison.
+19. **Separate training and eligibility.** Clean records train the towers. Every raw event in the period blocks that title, including events whose duration cannot be trusted. A member without valid training rows uses an empty feature profile and retains the raw exclusion mask.
+20. **Preserve learned scores.** Use a named 65-dimensional dot-product vector with the title-specific residual and a final coordinate for the bias. Compare against the original forward pass on export. Keep a second named 64-dimensional description vector. Reranking uses the in-memory copies of the description vectors. The former cosine index is isolated.
+21. **Avoid teaching from a later release.** Mask post-cutoff titles out of the training softmax and fit text vocabulary, IDF and projection on already released titles. At review time the expanded catalog is available. A new series can be discovered even if it has zero interactions.
+22. **Explicit policy choices.** Use rank percentiles for learned scores, taper towards content below five valid events, and weight genre and positive description cosine 80/20. Give one matching, unseen new series a discovery slot when the raw genre fraction exceeds one half. These constants are product assumptions, not tuned optima. No member or release ID controls ranking. See [the worked comparison](GUIA_ZERO.md).
+23. **Test the boundaries separately.** The live client times each complete HTTP GET before reading JSON. The UI preserves IDs and order, rejects invalid lists and clears stale rows. The 24-call benchmark includes the deliberate repeat. Use a linear 95th percentile and require strictly less than 50 ms.
+24. **Keep review data private.** Only the synthetic scenario is generated in public CI. Review IDs, aggregate member state and raw files stay local. The original model, old API examples and previous research metrics are archival. A CI pass measures the synthetic path only.

@@ -1,4 +1,14 @@
-# Top Picks API
+# Stage 4 · Member top picks
+
+Reconstructed requirements from the review sheet and manager conversation. This section records the implementation brief, not a transcript.
+
+Build a Streamlit page for member ID lookups. On every submission, including repeated IDs, call a fresh `GET /recommendations/{user_id}`. Measure the HTTP request only, show `latency_ms` and display all ten rows in API order with visible, unchanged `title_id`, `title_name` and `primary_genre`. Report malformed or duplicate IDs and identify missing rows. Clear prior results on errors.
+
+Use the training-period events from 17 August through 9 November 2026 to exclude watched titles. Review the new release for members with a majority of its primary genre. Verify P95 below 50 ms across the 24 ordered calls. Provide the local page URL, startup commands, assumptions and unverified items. The Zero submission format is a GitHub link.
+
+See [README.md](README.md) and [GUIA_ZERO.md](GUIA_ZERO.md) for the resulting design and evidence.
+
+# Stage 3 · Top Picks API (historical brief)
 
 Build `GET /recommendations/{user_id}` in our existing Netflix recommender repo. Read the attached JSON contract ([contract.json](contract.json)) and follow it exactly. Use the title tower to generate a vector from each title’s description and index all 300 titles in Qdrant, including `TT-0300`.
 

@@ -1,4 +1,67 @@
-# Viewing data cleaning
+# Member top picks · Zero, stage 4
+
+[Guia em português para retomar o projeto](GUIA_ZERO.md) · [Decision history](DECISIONS.md) · [Response schema](contract.json)
+
+A Streamlit page calls FastAPI on each lookup. Qdrant retrieves all 300 catalog candidates using the trained dot product. The service excludes every recorded play through 9 November 2026, blends content for sparse titles and applies one discovery rule for a new series.
+
+## Run a self-contained demo
+
+Use Python 3.11. The public demo uses synthetic histories and the existing public title names and genres. The app labels demo mode. A clean checkout contains no private serving state.
+
+```sh
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-ui.txt
+export OPENBLAS_NUM_THREADS=1
+export PICKS_DEMO=1
+python make_demo.py
+python -m unittest -v
+python run_review.py
+```
+
+Open [Member top picks](http://127.0.0.1:8501) and try `M-10042`, then `M-10073` for a matching launch and `M-99999` for a missing profile. [API docs](http://127.0.0.1:8000/docs) are local. Ctrl+C stops both services. Run `python run_review.py --check-only` for a noninteractive check that exits with an error if P95 is at least 50 ms.
+
+To start services separately, use the same activated environment and mode in **both** terminals, from the repository root.
+
+```sh
+# Terminal 1
+python -m uvicorn api:app --host 127.0.0.1 --port 8000
+# Terminal 2
+python -m streamlit run streamlit_app.py --server.address 127.0.0.1 --server.port 8501
+```
+
+The standalone page accepts `PICKS_API_URL`. The launcher always uses the local API. Qdrant runs in memory unless `QDRANT_URL` points to a trusted server. Use one startup worker. Each export gets its own collection to avoid mixing old and new vector schemas.
+
+## Run the original review privately
+
+Use the same environment, with the original two CSV files under `data/`. The prepared Mac checkout also has [Iniciar.command](Iniciar.command), which creates a virtual environment if necessary, installs dependencies on first use, then starts the private review. It requires an existing private export.
+
+```sh
+unset PICKS_DEMO
+export OPENBLAS_NUM_THREADS=1
+catalog="data/Netflix title catalog, November 2026.csv"
+events="data/Netflix viewing events export, 17 Aug to 16 Nov 2026.csv"
+python build_snapshot.py --catalog "$catalog" --events "$events"
+python evaluate_snapshot.py --catalog "$catalog" --events "$events"
+python run_review.py
+```
+
+The 24 Member ID cells from the review sheet belong in `private/review_members.txt`, one per line in review order, including the repeat. The prepared Mac checkout contains that list. With a missing list the launcher skips the benchmark and still serves the page. To run it against an existing API, use `python review_live.py`. Keep the original files, per-member export, list and logs local. Only synthetic data is used by CI.
+
+## Evidence and boundaries
+
+| Question | Population | Result |
+|---|---|---|
+| Predict the next new title after the common cutoff | 171 eligible members, 10–16 Nov | Popular unseen 32 hits, learned 112, hybrid 112 |
+| Exclude every recorded play in the review window | 599 known members | 10 unique titles per profile, no overlap with the source history |
+| Surface the release in the December catalog | 47 profiles with a strict genre majority | 47 of 47 with the discovery policy, 0 of 47 with learned scores alone |
+| Check live HTTP timing in CI | 24 synthetic requests | [Example run](https://github.com/GabrielSOliveir/netflix-data-cleaning/actions/runs/49002783033) measured P95 6.808 ms on the runner |
+
+The latency target for the original 24 requests must be checked separately on the review machine. The new series was unavailable during the historical test. Its later inclusion is a policy check, not a measured gain in engagement. The score is the final ordering value, not a probability. [Details and formulas](GUIA_ZERO.md).
+
+## Archived training exercise · per-member split
+
+The sections below reproduce the earlier research task. They use different data boundaries from the operational snapshot. Do not feed their holdout or checkpoints to the current API.
 
 A small training project: clean viewing events using a title catalog, then split them per member.
 Python 3.9+. Cleaning and the top 10 need no packages; the model needs Python 3.10+ and
@@ -11,7 +74,7 @@ python3 clean_data.py \
   --catalog "data/Netflix title catalog, November 2026.csv" \
   --events "data/Netflix viewing events export, 17 Aug to 16 Nov 2026.csv" \
   --out data/clean
-python3 -m unittest
+python3 -m unittest test_clean_data test_popular_top10
 ```
 
 For another dataset, change the paths. Column names are options too: see `python3 clean_data.py --help`.
@@ -58,7 +121,7 @@ TT-0412, TT-0347 and TT-0588 have enough views for the list but are not in the c
 
 Member tower: genres and other catalog features of the titles watched, plus country, profile and device.
 Title tower: catalog features plus a small vector per title. Both give 64 numbers. The score is their dot product
-plus one popularity bias per title. The brief is in [PROMPT.md](PROMPT.md). Only unwatched catalog titles are recommended.
+plus one popularity bias per title. The historical briefs are in [PROMPT.md](PROMPT.md). Only unwatched catalog titles are recommended.
 
 ```sh
 python3 train_two_tower.py tune --train data/clean/train.csv \
@@ -97,23 +160,6 @@ second look at the holdout: 64 comes from the brief, and its other settings were
 
 The reasons for each rule are in [DECISIONS.md](DECISIONS.md).
 
-## Top Picks API
+### Archived API export
 
-With Python 3.11, run `pip install -r requirements-api.txt` and
-`uvicorn api:app`. Request `GET /recommendations/M-10073` or open `/docs`.
-At startup the service upserts 300 catalog titles into embedded Qdrant. For a
-persistent Qdrant server, set `QDRANT_URL` to its URL and use one startup worker.
-
-The serving model combines the trained member and title towers with a
-64-dimensional TF-IDF/latent semantic description channel. A member's text
-vector averages the descriptions of catalog titles they played. Retrieval uses
-cosine similarity over the two channels, with a Qdrant exclusion filter for
-every catalog title played in train. Item-specific popularity and ID offsets
-are omitted for all titles so a new release is scored on the same content basis.
-The previous training metrics apply to the original scorer.
-
-The serving export contains the title vectors, catalog response fields, and
-member-tower inference weights. To rebuild it using the original inputs, run
-`python build_index_data.py --catalog "data/Netflix title catalog, November 2026.csv" --checkpoint models/model_64/two_tower.npz`.
-Run `SAVE_RESPONSES=1 python -m unittest -v test_api` to validate the contract
-and regenerate both endpoint samples in `saved_responses/`.
+The original stage 3 experiment used 64 learned dimensions without per-title residuals or bias, plus 64 text dimensions, scored by cosine similarity. The tracked files in `serving/` and `saved_responses/` preserve that historical example. To reproduce the old API exactly use commit `cff1857`. The legacy exporter now writes to `models/legacy_export/` by default. Current inference reads `private/serving/` or the explicit synthetic demo.
