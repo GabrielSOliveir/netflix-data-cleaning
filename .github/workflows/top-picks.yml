@@ -5,12 +5,24 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      PICKS_DEMO: '1'
+      OPENBLAS_NUM_THREADS: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install -r requirements-api.txt
-      - run: python -m unittest -v test_api
-        env:
-          SAVE_RESPONSES: '1'
+          cache: pip
+          cache-dependency-path: requirements-*.txt
+      - run: python -m pip install -r requirements-ui.txt
+      - run: python make_demo.py
+      - run: python -m unittest -v
+      - name: Check 24 fresh HTTP calls on synthetic histories
+        run: |
+          python -m uvicorn api:app --port 8000 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --silent --fail --retry 12 --retry-delay 1 --retry-connrefused http://127.0.0.1:8000/docs > /dev/null
+          python review_live.py

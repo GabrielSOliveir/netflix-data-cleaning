@@ -32,7 +32,7 @@ def description_features(descriptions):
         for word, freq in document.items():
             features[i, vocabulary[word]] = (1 + np.log(freq)) * np.log((1 + len(documents)) / (1 + counts[word]))
     features = normalize(features)
-    values, axes = np.linalg.eigh(features @ features.T)
+    values, axes = np.linalg.eigh(np.dot(features, features.T))
     return normalize(axes[:, -64:] * np.sqrt(np.maximum(values[-64:], 0)))
 
 
@@ -61,7 +61,9 @@ if __name__ == "__main__":
     cli.add_argument("--catalog", required=True)
     cli.add_argument("--checkpoint", required=True)
     cli.add_argument("--train", default="data/clean/train.csv")
-    cli.add_argument("--out", type=Path, default=Path("serving"))
+    cli.add_argument("--out", type=Path, default=Path("models/legacy_export"))
     args = cli.parse_args()
+    if args.out.resolve() == (Path(__file__).parent / "private" / "serving").resolve():
+        cli.error("Use build_snapshot.py to rebuild the date-based service")
     with np.load(args.checkpoint) as weights:
         export(read_rows(args.catalog), read_rows(args.train), weights, args.out)

@@ -24,7 +24,7 @@ class TopPicksTest(unittest.TestCase):
         self.assertEqual(client.count(COLLECTION, exact=True).count, 300)
         points, _ = client.scroll(COLLECTION, limit=300, with_vectors=True)
         self.assertEqual({p.payload["title_id"] for p in points}, {r["title_id"] for r in self.store.catalog})
-        self.assertTrue(all(len(p.vector) == 128 for p in points))
+        self.assertTrue(all(len(p.vector["learned"]) == 65 and len(p.vector["description"]) == 64 for p in points))
 
     def test_known(self):
         member = os.getenv("SAMPLE_MEMBER", "M-10073")
@@ -40,7 +40,7 @@ class TopPicksTest(unittest.TestCase):
         scores = [row["score"] for row in picks]
         self.assertEqual(scores, sorted(scores, reverse=True))
         metadata = {row["title_id"]: row for row in self.store.catalog}
-        played = {row["title_id"] for row in self.store.history[member]}
+        played = {row["title_id"] for row, count in zip(self.store.catalog, self.store.snapshot.counts[self.store.history[member]]) if count}
         self.assertTrue(ids.isdisjoint(played))
         for pick in picks:
             row = metadata[pick["title_id"]]
