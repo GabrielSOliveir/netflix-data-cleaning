@@ -20,20 +20,31 @@ def normalize(matrix):
     return matrix / np.maximum(np.linalg.norm(matrix, axis=-1, keepdims=True), 1e-12)
 
 
-def description_features(descriptions):
+def description_features(descriptions, fit_mask=None):
     """TF-IDF followed by a deterministic 64-dimensional latent semantic projection."""
     documents = [Counter(re.findall(r"[a-z]{3,}", text.lower())) for text in descriptions]
     if not all(documents):
         raise ValueError("Every catalog row needs a description")
-    counts = Counter(word for document in documents for word in document)
+    # A November backtest must not learn its vocabulary or IDF from a later launch.
+    if fit_mask is None:
+        fit_mask = np.ones(len(documents), dtype=bool)
+    fit = [doc for doc, keep in zip(documents, fit_mask) if keep]
+    counts = Counter(word for document in fit for word in document)
     vocabulary = {word: i for i, word in enumerate(sorted(counts))}
     features = np.zeros((len(documents), len(vocabulary)))
     for i, document in enumerate(documents):
         for word, freq in document.items():
-            features[i, vocabulary[word]] = (1 + np.log(freq)) * np.log((1 + len(documents)) / (1 + counts[word]))
+            if word in vocabulary:
+                features[i, vocabulary[word]] = (1 + np.log(freq)) * np.log((1 + len(fit)) / (1 + counts[word]))
     features = normalize(features)
-    values, axes = np.linalg.eigh(np.dot(features, features.T))
-    return normalize(axes[:, -64:] * np.sqrt(np.maximum(values[-64:], 0)))
+    if np.all(fit_mask):
+        values, axes = np.linalg.eigh(np.dot(features, features.T))
+        return normalize(axes[:, -64:] * np.sqrt(np.maximum(values[-64:], 0)))
+    train = features[fit_mask]
+    values, axes = np.linalg.eigh(np.dot(train, train.T))
+    scale = np.sqrt(np.maximum(values[-64:], 1e-12))
+    projection = np.dot(train.T, axes[:, -64:]) / scale
+    return normalize(np.dot(features, projection))
 
 
 def export(catalog, train, checkpoint, output):

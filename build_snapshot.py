@@ -47,11 +47,17 @@ def build(events, catalog, out):
     x = np.array([enc.member(fit_history.get(m, [])) for m in users])
     support = np.bincount([enc.index[r["title_id"]] for r in rows if r["title_id"] in enc.index],
                           minlength=len(catalog))
+    released = np.array([r["release_date"] <= END for r in catalog])
+    data = examples(rows, enc)
+    if not released[data["answer"]].all():
+        raise ValueError("Positive example for a title outside the snapshot")
+    # Keep the new release out of the training softmax, including negative examples.
+    data["seen"][:, ~released] = True
     s = SETTINGS
     params = init_params(enc.n_member, enc.titles.shape[1], len(catalog), s["dim"],
                          s["hidden"], enc.log_pop, s["seed"])
     with np.errstate(invalid="ignore", over="ignore", divide="ignore"):
-        train(params, examples(rows, enc), enc.titles, s["epochs"], s["lr"], s["decay"], s["seed"])
+        train(params, data, enc.titles, s["epochs"], s["lr"], s["decay"], s["seed"])
         direct, (_, _, member_vectors, title_vectors) = forward(params, x, enc.titles)
     # DOT([member,1], [tower+own,bias]) is exactly the trained scorer.
     titles = np.column_stack((title_vectors, params["bias"])).astype("float32")
@@ -59,7 +65,7 @@ def build(events, catalog, out):
     if not np.isfinite(projected).all():
         raise ValueError("Nonfinite model weights")
     np.testing.assert_allclose(direct, projected, rtol=1e-5, atol=1e-5)
-    descriptions = description_features([r["description"] for r in catalog]).astype("float32")
+    descriptions = description_features([r["description"] for r in catalog], released).astype("float32")
     out.mkdir(exist_ok=True, parents=True)
     public = [{k: r[k] for k in ("title_id", "title_name", "primary_genre")} for r in catalog]
     (out / "catalog.json").write_text(json.dumps(public, indent=2, ensure_ascii=False) + "\n")

@@ -49,6 +49,20 @@ class RankingTest(unittest.TestCase):
                         if not s.counts[i, j]][:10]
             self.assertEqual([r["title_id"] for r in s.rank(i, mode="learned")], expected)
 
+    def test_launch_policy_is_general_and_requires_strict_majority(self):
+        s = Snapshot()
+        i = 0
+        j = next(j for j in range(len(s.catalog)) if not s.counts[i, j] and not s.launch[j])
+        s.launch[:] = False
+        s.launch[j] = True
+        s.support[j] = 0
+        s.shares[i, j] = .5
+        self.assertFalse(s.matching_launch(i).any())
+        s.shares[i, j] = .51
+        self.assertIn(s.catalog[j]["title_id"], [r["title_id"] for r in s.rank(i)])
+        s.counts[i, j] = 1
+        self.assertNotIn(s.catalog[j]["title_id"], [r["title_id"] for r in s.rank(i)])
+
     def test_no_launch_when_unavailable(self):
         s = self.s
         i = next(i for i in s.users.values() if s.matching_launch(i).any())

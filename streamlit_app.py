@@ -1,9 +1,14 @@
 """A read-only reviewer for the Top Picks HTTP endpoint."""
+import os
 import streamlit as st
 from picks_client import lookup
 
 st.set_page_config(page_title="Member top picks", page_icon="🎬", layout="centered")
 st.title("Member top picks")
+if os.getenv("PICKS_DEMO") == "1":
+    st.info("Demo only · Synthetic viewing histories. Try M-10042.")
+else:
+    st.caption("Viewing history · 17 Aug – 9 Nov 2026")
 st.caption("Search by member ID to see 10 recommendations in rank order.")
 with st.form("lookup"):
     member = st.text_input("Member ID", placeholder="M-10042", max_chars=30).strip()

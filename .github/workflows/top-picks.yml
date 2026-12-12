@@ -20,9 +20,4 @@ jobs:
       - run: python make_demo.py
       - run: python -m unittest -v
       - name: Check 24 fresh HTTP calls on synthetic histories
-        run: |
-          python -m uvicorn api:app --port 8000 &
-          server=$!
-          trap 'kill "$server"' EXIT
-          curl --silent --fail --retry 12 --retry-delay 1 --retry-connrefused http://127.0.0.1:8000/docs > /dev/null
-          python review_live.py
+        run: python run_review.py --check-only

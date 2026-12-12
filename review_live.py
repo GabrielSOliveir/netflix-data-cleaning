@@ -6,7 +6,7 @@ from picks_client import lookup
 from ranking import Snapshot, serving_folder
 
 
-def check(base_url=None):
+def check(base_url=None, strict=True):
     snap = Snapshot()
     ids = (serving_folder().parent / "review_members.txt").read_text().splitlines()
     if len(ids) != 24 or ids[4] != ids[18]:
@@ -31,7 +31,9 @@ def check(base_url=None):
     p95 = float(np.percentile(timings, 95, method="linear"))
     print(f"24 fresh HTTP calls | p95 = {p95:.3f} ms | maximum = {max(timings):.3f} ms")
     if p95 >= 50:
-        raise SystemExit("p95 must be strictly below 50 ms")
+        if strict:
+            raise SystemExit("p95 must be strictly below 50 ms")
+        print("FAIL: p95 must be strictly below 50 ms. The page remains available for diagnosis.")
 
 
 if __name__ == "__main__":

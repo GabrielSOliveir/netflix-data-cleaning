@@ -1,6 +1,5 @@
 """Generate a deterministic synthetic example. No interaction files needed."""
 import json
-from pathlib import Path
 from build_snapshot import build
 from ranking import ROOT
 
